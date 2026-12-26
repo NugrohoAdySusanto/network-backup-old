@@ -1,4 +1,9 @@
-# Indeks Dokumentasi NetBackup
+# Indeks Dokumentasi NetBackup (Versi Lama / `network-backup-old`)
+
+> [!IMPORTANT]
+> **VERSI LAMA (LEGACY BASELINE) — TANPA ENKRIPSI & DEKRIPSI:**  
+> Repositori ini adalah **versi lama** dari NetBackup sebelum enkripsi/dekripsi diterapkan. File backup disimpan sebagai **plaintext** di S3, `backend/app/crypto/__init__.py` berupa *pass-through stub*, dan kolom `master_key_encrypted` serta `repo_manifest` telah dihapus dari tabel `storage_repositories` (`017_drop_encryption_columns`).  
+> Dokumen-dokumen yang membahas enkripsi AES-128-GCM/AES-256-GCM di bawah ini merupakan **arsip referensi** dari pengembangan versi baru (`network-backup`).
 
 Dokumentasi ini menjelaskan keadaan aplikasi yang tercermin pada kode di branch aktif. Jika terdapat perbedaan antara dokumen dan kode, kode menjadi sumber kebenaran dan dokumen harus diperbaiki.
 

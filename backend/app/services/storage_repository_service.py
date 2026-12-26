@@ -18,7 +18,7 @@ from app.core.security import (
     validate_password_policy,
     verify_and_read_repo_manifest,
 )
-from app.crypto.payload_crypto import decrypt_payload_aes128, encrypt_payload_aes128
+from app.crypto import decrypt_payload_aes128, encrypt_payload_aes128
 from app.models.backup_job import BackupJob
 from app.models.backup_setting import DeviceBackupSetting
 from app.models.config_object import ConfigObject
@@ -217,18 +217,8 @@ class StorageRepositoryService:
             update(StorageRepository).values(is_active=False)
         )
 
-        # 3. Create repository record with version metadata
+        # 3. Create repository record
         enc_secret = encrypt_secret(secret_key)
-        enc_master = encrypt_secret(master_password)
-        repo_manifest_meta = {
-            "initialized_at": datetime.now(timezone.utc).isoformat(),
-            "repo_id": str(repo_id),
-            "version_id": put_info.get("version_id"),
-            "etag": put_info.get("etag"),
-            "restore_drill_passed": True,
-            "has_envelope_dek": bool(verified_manifest.get("dek") or verified_manifest.get("dek_hex")),
-            "verified_at": datetime.now(timezone.utc).isoformat(),
-        }
         repo = StorageRepository(
             id=repo_id,
             name=name.strip() or f"S3 Repository ({bucket})",
@@ -236,11 +226,9 @@ class StorageRepositoryService:
             bucket=bucket.strip(),
             access_key=access_key.strip(),
             secret_key_encrypted=enc_secret,
-            master_key_encrypted=enc_master,
             secure=secure,
             is_active=True,
             is_initialized=True,
-            repo_manifest=repo_manifest_meta,
         )
         self.db.add(repo)
         self.db.commit()
@@ -333,14 +321,6 @@ class StorageRepositoryService:
         self.db.execute(update(StorageRepository).values(is_active=False))
 
         enc_secret = encrypt_secret(secret_key)
-        enc_master = encrypt_secret(master_password)
-        repo_manifest_meta = {
-            "unlocked_at": datetime.now(timezone.utc).isoformat(),
-            "repo_id": str(repo_id),
-            "restore_drill_passed": True,
-            "has_envelope_dek": bool(verified.get("dek") or verified.get("dek_hex")),
-            "verified_at": datetime.now(timezone.utc).isoformat(),
-        }
 
         if existing:
             existing.name = name.strip() or existing.name
@@ -348,11 +328,9 @@ class StorageRepositoryService:
             existing.bucket = bucket.strip()
             existing.access_key = access_key.strip()
             existing.secret_key_encrypted = enc_secret
-            existing.master_key_encrypted = enc_master
             existing.secure = secure
             existing.is_active = True
             existing.is_initialized = True
-            existing.repo_manifest = repo_manifest_meta
             repo = existing
         else:
             repo = StorageRepository(
@@ -362,11 +340,9 @@ class StorageRepositoryService:
                 bucket=bucket.strip(),
                 access_key=access_key.strip(),
                 secret_key_encrypted=enc_secret,
-                master_key_encrypted=enc_master,
                 secure=secure,
                 is_active=True,
                 is_initialized=True,
-                repo_manifest=repo_manifest_meta,
             )
             self.db.add(repo)
 
@@ -531,10 +507,9 @@ class StorageRepositoryService:
 
         self.db.commit()
 
-        # Attempt to persist encrypted settings to S3
+        # Attempt to persist plaintext settings to S3
         try:
             sec_key = decrypt_secret(repo.secret_key_encrypted)
-            master_pwd = decrypt_secret(repo.master_key_encrypted) if repo.master_key_encrypted else None
 
             s3 = S3Service(
                 endpoint_url=repo.endpoint,
@@ -544,11 +519,9 @@ class StorageRepositoryService:
                 verify_ssl=repo.secure,
                 repo_id=repo.id,
             )
-            if master_pwd:
-                json_bytes = json.dumps(settings_payload).encode("utf-8")
-                encrypted = encrypt_payload_aes128(json_bytes, key_material=master_pwd)
-                s3.put_repo_settings(encrypted)
-                logger.info("Persisted encrypted repo settings for %d devices to S3 bucket %s", len(settings_payload), repo.bucket)
+            json_bytes = json.dumps(settings_payload).encode("utf-8")
+            s3.put_repo_settings(json_bytes)
+            logger.info("Persisted plaintext repo settings for %d devices to S3 bucket %s", len(settings_payload), repo.bucket)
         except Exception as exc:
             logger.warning("Could not persist repo_settings to S3 bucket %s: %s", repo.bucket, exc)
 
@@ -568,7 +541,6 @@ class StorageRepositoryService:
         # 1. Try reading from S3
         try:
             sec_key = decrypt_secret(repo.secret_key_encrypted)
-            master_pwd = decrypt_secret(repo.master_key_encrypted) if repo.master_key_encrypted else None
 
             s3 = S3Service(
                 endpoint_url=repo.endpoint,
@@ -578,8 +550,9 @@ class StorageRepositoryService:
                 verify_ssl=repo.secure,
                 repo_id=repo.id,
             )
-            if s3.has_repo_settings() and master_pwd:
+            if s3.has_repo_settings():
                 encrypted = s3.get_repo_settings()
+                master_pwd = ""
                 try:
                     decrypted = decrypt_payload_aes128(encrypted, key_material=master_pwd)
                 except Exception:
@@ -953,20 +926,7 @@ class StorageRepositoryService:
             if (verified_new.get("dek") or verified_new.get("dek_hex")) != existing_dek:
                 raise ValueError("Rotated manifest DEK mismatch during verification.")
 
-            # Commit new credentials and version ID to DB within atomic transaction
-            repo.master_key_encrypted = encrypt_secret(new_master_password)
-            manifest_meta = dict(repo.repo_manifest or {})
-            manifest_meta.pop("dek", None)
-            manifest_meta.pop("dek_hex", None)
-            manifest_meta.update({
-                "rotated_at": datetime.now(timezone.utc).isoformat(),
-                "version_id": put_info.get("version_id"),
-                "previous_version_id": original_version_id,
-                "etag": put_info.get("etag"),
-                "restore_drill_passed": True,
-                "has_envelope_dek": True,
-            })
-            repo.repo_manifest = manifest_meta
+            # No master_key_encrypted / repo_manifest columns in unencrypted baseline DB
             self.db.commit()
             db_committed = True
 

@@ -228,7 +228,7 @@ Semua nama variabel aktif berada di `.env.example`. Nilai credential harus beras
 
 PostgreSQL adalah penyimpanan persisten. Redis tidak menggantikan metadata database. Detail tabel, relasi, indeks, constraint, dan migrasi berada di [Arsitektur Database](DATABASE-SCHEMA-ERD-v1.0.md).
 
-Saat startup non-test, aplikasi memeriksa tabel yang diwajibkan serta kolom `storage_repositories.master_key_encrypted` dan `backup_jobs.repository_id`. Pemeriksaan ini melengkapi, bukan menggantikan, Alembic.
+Saat startup non-test, aplikasi memeriksa tabel yang diwajibkan serta kolom `backup_jobs.repository_id`. Pemeriksaan ini melengkapi, bukan menggantikan, Alembic.
 
 ## Penanganan error
 

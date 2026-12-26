@@ -49,15 +49,6 @@ def verify_schema_contract() -> None:
             raise RuntimeError(error_msg)
 
         # Verify critical columns required by current models
-        sr_cols = {c["name"] for c in inspector.get_columns("storage_repositories")}
-        if "master_key_encrypted" not in sr_cols:
-            error_msg = (
-                "Database schema contract failure: Column 'storage_repositories.master_key_encrypted' is missing. "
-                "Startup blocked. Run 'alembic upgrade head'."
-            )
-            logger.critical(error_msg)
-            raise RuntimeError(error_msg)
-
         bj_cols = {c["name"] for c in inspector.get_columns("backup_jobs")}
         if "repository_id" not in bj_cols:
             error_msg = (

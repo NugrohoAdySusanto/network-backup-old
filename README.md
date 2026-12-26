@@ -1,12 +1,33 @@
-# NetBackup — Centralized Network Configuration Backup & Security Observability
+# NetBackup (Legacy / Unencrypted Baseline — `network-backup-old`)
 
-NetBackup adalah sistem enterprise untuk manajemen pencadangan (backup) konfigurasi perangkat jaringan multi-vendor secara otomatis dan terpusat. Sistem mengintegrasikan sinkronisasi inventaris perangkat dari Zabbix API, penjadwalan terdistribusi melalui Celery Worker & Beat, penyimpanan metadata pada basis data relasional PostgreSQL (**12 tabel**), koordinasi antrean dan distributed lock dengan Redis, perlindungan kriptografi terpadu **AES-128-GCM (AEAD)** (*Database Vault `NBV1`*, *Repository Manifest `NBM1`*, dan *Payload Backup S3 terkompresi `zlib` + `Salt 16B` + `IV 12B` + `Tag GMAC 16B`*) pada Ceph RGW / S3-compatible storage, serta sistem pemantauan audit & inspeksi keamanan siber real-time (WAF middleware).
+> [!IMPORTANT]
+> **VERSI LAMA (LEGACY BASELINE) — TANPA ENKRIPSI & DEKRIPSI:**  
+> Repositori ini (`network-backup-old`) adalah **versi lama** dari [NetBackup](https://github.com/NugrohoAdySusanto/network-backup) sebelum fitur enkripsi/dekripsi diterapkan.  
+> - File konfigurasi perangkat disimpan ke S3 dalam bentuk **plaintext murni** (tanpa enkripsi, tanpa kompresi).
+> - Kredensial & manifest repositori tidak dienkripsi (`backend/app/crypto/__init__.py` berupa *pass-through stub*).
+> - Kolom `master_key_encrypted` dan `repo_manifest` telah dihapus dari tabel `storage_repositories` melalui migrasi Alembic `017_drop_encryption_columns`.
+> - Digunakan sebagai *baseline* pembanding terhadap versi baru `network-backup` yang sudah memakai enkripsi.
+
+NetBackup adalah sistem manajemen pencadangan (backup) konfigurasi perangkat jaringan multi-vendor secara otomatis dan terpusat. Sistem mengintegrasikan sinkronisasi inventaris perangkat dari Zabbix API, penjadwalan terdistribusi melalui Celery Worker & Beat, penyimpanan metadata pada basis data relasional PostgreSQL (**12 tabel**, Alembic head `017_drop_encryption_columns`), koordinasi antrean dan distributed lock dengan Redis, serta penyimpanan objek plaintext pada Ceph RGW / S3-compatible storage (port `8082`).
+
+---
+
+## Ringkasan Perbedaan dengan Versi Baru (`network-backup`)
+
+| Aspek | Versi Lama (`network-backup-old`) | Versi Baru (`network-backup`) |
+|---|---|---|
+| **Enkripsi Payload S3** | **Tidak ada** (plaintext murni) | **AES-128-GCM (AEAD)** + kompresi `zlib` |
+| **Manifest & Master Key** | **Tidak ada** (kolom `master_key_encrypted` & `repo_manifest` dihapus) | Terenkripsi (`NBV1` / `NBM1`) |
+| **Alembic Head** | `017_drop_encryption_columns` | `016_repo_setting_archives` |
+| **Port Nginx** | `8082` | `8081` |
+
+---
+
+## Dokumentasi Lengkap (Arsip Referensi)
 
 > [!NOTE]
-> **Dokumentasi Lengkap Terpadu (Single Consolidated Master Document):**  
-> Seluruh analisis perencanaan, kebutuhan produk (BRD/PRD), arsitektur modular monolith, skema basis data 12 tabel, kontrak REST API, driver contract, spesifikasi kriptografi terpadu **AES-128-GCM**, laporan pengujian unit test (**112/112 lulus**), runbook deployment, hingga user manual terangkum dalam satu dokumen master komprehensif:  
-> 📄 **[DOKUMENTASI LENGKAP SISTEM NETBACKUP](docs/DOKUMENTASI-LENGKAP-SISTEM-NETBACKUP.md)**  
-> Panduan populer per komponen, flowchart, tanya-jawab sidang, dan 6 metode pengujian sistem juga tersedia di **[Komponen, Flowchart, dan Pengetestan Enkripsi-Dekripsi S3](docs/03-design/komponen-flowchart-dan-pengetestan-enkripsi-dekripsi-s3.md)** serta [indeks dokumentasi](docs/README.md).
+> Sebagian dokumen desain di `docs/` (seperti `enkripsi-backup-s3.md`) dipertahankan sebagai **arsip referensi** dari rancangan enkripsi yang kemudian diterapkan pada versi baru `network-backup`.  
+> Lihat [indeks dokumentasi](docs/README.md) untuk navigasi lengkap.
 
 ---
 

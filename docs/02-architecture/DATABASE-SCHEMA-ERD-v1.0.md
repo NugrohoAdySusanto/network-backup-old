@@ -146,8 +146,6 @@ Constraint membatasi `trigger_type`, status Zabbix, dan change status. Indeks me
 | `secure` | BOOLEAN | Tidak | Pilihan koneksi repository |
 | `is_active` | BOOLEAN | Tidak | Repository aktif |
 | `is_initialized` | BOOLEAN | Tidak | Manifest sudah diinisialisasi |
-| `master_key_encrypted` | VARCHAR(512) | Ya | Credential untuk membuka manifest |
-| `repo_manifest` | JSONB | Ya | Metadata version ID, ETag, dan hasil restore drill |
 | `created_at` | TIMESTAMPTZ | Tidak | Waktu pembuatan |
 | `updated_at` | TIMESTAMPTZ | Tidak | Waktu perubahan |
 
@@ -304,6 +302,7 @@ Menyimpan arsip snapshot pengaturan backup perangkat (`driver_key`, `schedule_en
 | `014_user_email` | Email pengguna unik |
 | `015_system_audit_logs` | Tabel jejak audit `system_audit_logs` dan 6 indeks filter |
 | `016_repo_setting_archives` | Tabel arsip konfigurasi perangkat per-bucket `repository_device_setting_archives` |
+| `017_drop_encryption_columns` | Menghapus kolom `master_key_encrypted` dan `repo_manifest` dari `storage_repositories` (baseline tanpa enkripsi) |
 
 ## Aturan perubahan skema
 
@@ -334,4 +333,4 @@ system_audit_logs
 repository_device_setting_archives  # (dimigrasi oleh 016_repo_setting_archives)
 ```
 
-Startup non-test juga memeriksa `storage_repositories.master_key_encrypted` dan `backup_jobs.repository_id`. Migrator harus selesai sebelum API, worker, dan beat dimulai.
+Startup non-test juga memeriksa `backup_jobs.repository_id`. Migrator harus selesai sebelum API, worker, dan beat dimulai.

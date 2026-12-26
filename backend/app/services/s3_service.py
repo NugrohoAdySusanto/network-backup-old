@@ -190,39 +190,11 @@ class S3Service:
             )
             raise S3ServiceError("Repository configuration cannot be resolved for encrypted payload upload.")
 
-        if not getattr(repo, "master_key_encrypted", None):
-            log_security_event(
-                event_code="SEC_PAYLOAD_ENCRYPT_FAILED",
-                component="s3_service",
-                operation="put_config_object",
-                result="FAILURE",
-                repository_id=str(repo.id) if getattr(repo, "id", None) else None,
-                error_class="S3ServiceError",
-                details="Repository master credential is missing for upload",
-            )
-            raise S3ServiceError("Repository master credential is missing for encrypted payload upload.")
-
-        from app.core.security import decrypt_secret, encrypt_payload_aes128
-        from app.core.security_errors import CredentialDecryptionError, EncryptionError
-
-        try:
-            master_password = decrypt_secret(repo.master_key_encrypted)
-        except CredentialDecryptionError as exc:
-            logger.error("Failed to decrypt repo master key: %s", exc.__class__.__name__)
-            raise S3ServiceError(f"Master credential decryption failed for repository: {exc}") from exc
-
-        try:
-            # Derive payload encryption key outside S3 from repository master_password (+ random per-file Salt -> K_file)
-            payload_to_upload = encrypt_payload_aes128(data, master_password)
-        except EncryptionError as exc:
-            logger.error("Failed to encrypt backup payload: %s", exc.__class__.__name__)
-            raise S3ServiceError(f"Payload encryption failed: {exc}") from exc
-
         try:
             response = self._client.put_object(
                 Bucket=self.bucket_name,
                 Key=s3_key,
-                Body=payload_to_upload,
+                Body=data,
                 ContentType=content_type,
             )
             etag = response.get("ETag", "").strip('"')
@@ -230,7 +202,7 @@ class S3Service:
                 "s3_bucket": self.bucket_name,
                 "s3_key": s3_key,
                 "etag": etag,
-                "size_bytes": len(payload_to_upload),
+                "size_bytes": len(data),
             }
         except ClientError as exc:
             logger.error("Failed to upload object to S3 (%s): %s", s3_key, exc)
@@ -321,42 +293,7 @@ class S3Service:
             raise S3ServiceError("S3 storage is not connected. Please configure and mount S3 via S3 Management.")
         try:
             response = self._client.get_object(Bucket=self.bucket_name, Key=s3_key)
-            raw = response["Body"].read()
-
-            repo = self._get_repo_from_db(self.repo_id)
-            if repo and getattr(repo, "master_key_encrypted", None):
-                from app.core.security import decrypt_secret, decrypt_payload_aes128
-                from app.core.security_errors import (
-                    CredentialDecryptionError,
-                    DecryptionError,
-                    IntegrityVerificationError,
-                )
-                try:
-                    master_password = decrypt_secret(repo.master_key_encrypted)
-                except CredentialDecryptionError as exc:
-                    logger.error("Failed to decrypt repo master key for download: %s", exc.__class__.__name__)
-                    raise S3ServiceError(f"Master credential decryption failed for repository: {exc}") from exc
-
-                try:
-                    # 1. Primary path: key derived outside S3 from master_password (+ per-file Salt -> K_file)
-                    return decrypt_payload_aes128(raw, master_password)
-                except (IntegrityVerificationError, DecryptionError) as exc:
-                    # 2. Historical fallback: legacy objects encrypted with an embedded envelope DEK in repo_manifest.enc
-                    try:
-                        legacy_dek = self.get_encryption_dek(master_password)
-                        if legacy_dek and legacy_dek != master_password:
-                            return decrypt_payload_aes128(raw, legacy_dek)
-                    except Exception:
-                        pass
-                    # 3. Pre-encryption legacy plaintext object
-                    if self._is_positively_identified_legacy(s3_key, raw):
-                        return raw
-                    logger.error("Cryptographic verification/decryption failed for S3 object %s: %s", s3_key, exc.__class__.__name__)
-                    raise S3ServiceError(f"Payload decryption or integrity verification failed for {s3_key}: {exc}") from exc
-
-            # If repo or master_key_encrypted is missing, check whether data is explicitly positively identified legacy plaintext
-            if self._is_positively_identified_legacy(s3_key, raw):
-                return raw
+            return response["Body"].read()
 
             # Fail closed: never return raw object when master key or repo is missing
             if not repo:

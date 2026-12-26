@@ -35,8 +35,6 @@ class StorageRepository(Base):
     secure: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
     is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, index=True)
     is_initialized: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
-    master_key_encrypted: Mapped[str | None] = mapped_column(String(512), nullable=True)
-    repo_manifest: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
