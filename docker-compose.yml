@@ -65,6 +65,7 @@ services:
       - ./tests:/app/tests
       - ./backend/ceph-s3.crt:/app/ceph-s3.crt:ro
       - ./known_hosts:/app/known_hosts
+      - ./logs/nginx:/var/log/nginx:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -100,6 +101,7 @@ services:
       - ./alembic.ini:/app/alembic.ini
       - ./backend/ceph-s3.crt:/app/ceph-s3.crt:ro
       - ./known_hosts:/app/known_hosts
+      - ./logs/nginx:/var/log/nginx:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -160,6 +162,7 @@ services:
     volumes:
       - ./frontend:/usr/share/nginx/html:ro
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./logs/nginx:/var/log/nginx
     networks:
       - backup_net
 

@@ -134,39 +134,6 @@ class S3Service:
         except Exception:
             return False
 
-    def get_encryption_dek(self, master_password: str) -> str:
-        """
-        Resolves a repository encryption key from an existing repo_manifest.enc on S3.
-        Used for legacy repositories that still hold a wrapped envelope DEK inside S3,
-        or returns master_password when the verified manifest contains no embedded DEK.
-        """
-        if getattr(self, "_cached_dek", None):
-            return self._cached_dek
-
-        from app.core.security import verify_and_read_repo_manifest
-
-        try:
-            manifest_bytes = self.get_repo_manifest()
-        except Exception as exc:
-            logger.error("Failed to fetch repository manifest from S3 for DEK resolution: %s", exc)
-            raise S3ServiceError(f"Repository manifest cannot be retrieved from S3 for DEK resolution: {exc}") from exc
-
-        try:
-            manifest = verify_and_read_repo_manifest(manifest_bytes, master_password)
-        except Exception as exc:
-            logger.error("Repository manifest integrity or HMAC verification failed: %s", exc)
-            raise S3ServiceError(f"Repository manifest verification or HMAC integrity failed: {exc}") from exc
-
-        dek = manifest.get("dek") or manifest.get("dek_hex")
-        if dek:
-            self._cached_dek = dek
-            return dek
-
-        # Legitimate verified legacy repository manifest without envelope DEK
-        logger.info("Manifest verified: legacy repository without envelope DEK. Using legacy master key.")
-        self._cached_dek = master_password
-        return master_password
-
     def put_config_object(
         self,
         *,
